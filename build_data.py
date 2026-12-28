@@ -13,13 +13,13 @@ import pandas as pd
 
 ROOT = Path(__file__).parent
 RAW = ROOT / "data" / "raw"
-YEARS = (2025, 2026)
+YEARS = (2024, 2025, 2026)
 # L'année précédente amorce les stations qui n'ont pas changé leur prix début janvier.
 ARCHIVES = (YEARS[0] - 1, *YEARS)
 SOURCES = {
     **{f"{y}.zip": f"https://donnees.roulez-eco.fr/opendata/annee/{y}" for y in ARCHIVES},
-    "brent.csv": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DCOILBRENTEU&cosd=2024-11-01",
-    "usd.csv": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A?startPeriod=2024-11-01&format=csvdata",
+    "brent.csv": f"https://fred.stlouisfed.org/graph/fredgraph.csv?id=DCOILBRENTEU&cosd={ARCHIVES[0]}-11-01",
+    "usd.csv": f"https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A?startPeriod={ARCHIVES[0]}-11-01&format=csvdata",
     "enseignes.csv": "https://www.data.gouv.fr/api/1/datasets/r/0207ded0-2d19-47af-b1a6-62915ec1b721",
 }
 FUELS = {"Gazole": "gazole", "E10": "essence"}  # essence = SP95-E10
@@ -39,9 +39,8 @@ MAX_AGE_DAYS = 30
 def download(name):
     path = RAW / name
     if not path.exists():
-        req = urllib.request.Request(SOURCES[name], headers={"User-Agent": "Mozilla/5.0"})
         tmp = path.with_suffix(".part")
-        with urllib.request.urlopen(req, timeout=300) as r, open(tmp, "wb") as f:
+        with urllib.request.urlopen(SOURCES[name], timeout=60) as r, open(tmp, "wb") as f:
             while chunk := r.read(1 << 20):
                 f.write(chunk)
         tmp.rename(path)
@@ -114,7 +113,7 @@ def main():
 
     df.index.name = "date"
     df.to_csv(ROOT / "data" / "prix_quotidiens.csv")
-    print(df.iloc[[0, 45, 180, 364, 365, 450, 600, -6, -1]].T.to_string(), file=sys.stderr)
+    print(df.iloc[::90].T.to_string(), file=sys.stderr)
 
 
 if __name__ == "__main__":

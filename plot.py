@@ -14,7 +14,7 @@ INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 RESEAUX = {"total": ("TotalEnergies", "#257de0"), "supermarche": ("Supermarchés", "#f47230")}
 CONSO = {"gazole": ("Diesel", "#6a4ce2"), "essence": ("Essence", "#00b894")}
 CARBURANTS = {"essence": "Essence (SP95-E10)", "gazole": "Diesel (gazole)"}
-ANNEES = ("2025", "2026")
+ANNEES = ("2024", "2025", "2026")
 FOND = dict(facecolor="white", edgecolor="none", pad=1.5)  # masque la grille ; zorder 1.5 garde la note sous les courbes
 SOURCES = (
     "Sources : prix-carburants.gouv.fr (prix déclarés), EIA via FRED (Brent), BCE (euro/dollar). Enseignes : Chiffrex (chiffrex.fr),\n"
@@ -22,7 +22,8 @@ SOURCES = (
 )
 SOURCE_CONSO = (
     "\nConsommation : livraisons de carburants routiers, CPDP publiées par Ufip Énergies et Mobilités "
-    "(déc. 2025 : répartition essence/diesel estimée)."
+    "(janv., févr. et déc. 2024 déduits des variations\n"
+    "sur un an ; déc. 2025 : répartition essence/diesel estimée)."
 )
 
 plt.rcParams.update({
@@ -56,11 +57,11 @@ def hebdo(d):
 
 
 def fig_correlation(w):
-    fig, axes = plt.subplots(2, 2, figsize=(11, 11.6))
-    fig.subplots_adjust(left=0.085, right=0.975, top=0.79, bottom=0.115, hspace=0.42, wspace=0.2)
+    fig, axes = plt.subplots(len(ANNEES), 2, figsize=(11, 16))
+    fig.subplots_adjust(left=0.085, right=0.975, top=0.85, bottom=0.085, hspace=0.45, wspace=0.2)
     res = []
-    for i, (carb, titre) in enumerate(CARBURANTS.items()):
-        for j, an in enumerate(ANNEES):
+    for i, an in enumerate(ANNEES):
+        for j, (carb, titre) in enumerate(CARBURANTS.items()):
             ax, s = axes[i, j], w.loc[an]
             ax.set_title(f"{titre} · {an}", loc="left", fontsize=14, fontweight="semibold", pad=34)
             x = s["brent_eur"]
@@ -77,42 +78,42 @@ def fig_correlation(w):
                 res.append((an, carb, nom, len(y), round(rho, 3), round(100 * pente, 2)))
             euros(ax)
             ax.set_xlabel("Brent, € par baril")
-    fig.text(0.045, 0.965, "Baril et prix à la pompe : un lien fort, freiné chez TotalEnergies en 2026",
+    fig.text(0.045, 0.974, "Baril et prix à la pompe : un lien fort, freiné chez TotalEnergies en 2026",
              fontsize=19, fontweight="bold")
-    fig.text(0.045, 0.912, "Chaque point est une semaine. r = corrélation entre le Brent et le prix moyen au litre "
+    fig.text(0.045, 0.936, "Chaque point est une semaine. r = corrélation entre le Brent et le prix moyen au litre "
              "(1 = lien parfait).\nLes échelles diffèrent d'un panneau à l'autre.",
              fontsize=12.5, color=INK2, linespacing=1.45)
-    legende(fig, 0.893, marker="o", ls="", ms=9)
-    fig.text(0.045, 0.025, SOURCES, fontsize=9.5, color=INK2, linespacing=1.5)
+    legende(fig, 0.922, marker="o", ls="", ms=9)
+    fig.text(0.045, 0.02, SOURCES, fontsize=9.5, color=INK2, linespacing=1.5)
     fig.savefig(OUT / "correlation_brent_pompe.png")
     return pd.DataFrame(res, columns=["annee", "carburant", "reseau", "semaines", "r", "centimes_par_euro_de_baril"])
 
 
 def panneau_conso(ax, conso):
-    """Livraisons mensuelles ; en 2026, le même mois de 2025 est rappelé en trait pâle."""
+    """Livraisons mensuelles ; le même mois de l'année précédente est rappelé en trait pâle."""
     ax.set_title("Consommation en France, tous réseaux, milliards de litres par mois",
                  loc="left", fontsize=14, fontweight="semibold")
     x = conso.index + pd.Timedelta(days=14)
     for carb, (nom, coul) in CONSO.items():
         y = conso[carb]
-        rappel = y.loc["2025"].iloc[: len(y.loc["2026"])]
-        ax.plot(rappel.index + pd.DateOffset(years=1, days=14), rappel, color=coul, lw=2, alpha=0.35)
+        rappel = y.shift(12).dropna()
+        ax.plot(rappel.index + pd.Timedelta(days=14), rappel, color=coul, lw=2, alpha=0.35)
         ax.plot(x, y, color=coul, lw=2, marker="o", ms=6, mec="white", mew=1)
-        ax.annotate(nom, (x[0], y.iloc[0]), xytext=(0, 9), textcoords="offset points",
+        ax.annotate(nom, (x[0], y.iloc[0]), xytext=(-4, 15), textcoords="offset points",
                     fontsize=12.5, fontweight="semibold", ha="left")
         ecart = 100 * (y["2026-10-01"] / y["2025-10-01"] - 1)
         ax.annotate(f"oct. 2026 : {ecart:.0f} % sur un an".replace("-", "−"),
-                    (pd.Timestamp("2026-10-15"), y["2026-10-01"]), xytext=(-14, -20), textcoords="offset points",
-                    fontsize=11.5, color=INK2, ha="center", va="top", bbox=FOND, zorder=1.5)
-    ax.annotate("trait pâle : même mois de 2025", (pd.Timestamp("2026-07-15"), conso.loc["2025-07-01", "gazole"]),
+                    (pd.Timestamp("2026-12-27"), y["2026-10-01"]), xytext=(0, -20), textcoords="offset points",
+                    fontsize=11.5, color=INK2, ha="right", va="top", bbox=FOND, zorder=1.5)
+    ax.annotate("trait pâle : même mois un an plus tôt", (pd.Timestamp("2025-07-15"), conso.loc["2024-07-01", "gazole"]),
                 xytext=(0, 10), textcoords="offset points", fontsize=11.5, color=INK2, ha="center", bbox=FOND, zorder=1.5)
-    ax.set_ylim(0.7, 3.3)
+    ax.set_ylim(0.7, 3.45)
     ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: fr(v, 1)))
 
 
 def fig_evolution(d, conso):
-    fig, axes = plt.subplots(4, 1, figsize=(11, 15), sharex=True)
-    fig.subplots_adjust(left=0.085, right=0.965, top=0.888, bottom=0.105, hspace=0.27)
+    fig, axes = plt.subplots(4, 1, figsize=(11, 15.5), sharex=True)
+    fig.subplots_adjust(left=0.085, right=0.965, top=0.888, bottom=0.125, hspace=0.27)
     b = d["brent_eur"].dropna()
     axes[0].plot(b.index, b, color=INK, lw=2)
     axes[0].set_title("Brent, € par baril", loc="left", fontsize=14, fontweight="semibold")
@@ -125,11 +126,12 @@ def fig_evolution(d, conso):
     panneau_conso(axes[3], conso)
     jour = pd.Timestamp("2026-10-01")
     for ax, carb, plafond in ((axes[1], "essence", "1,99 €"), (axes[2], "gazole", "2,25 €")):
-        ax.annotate(f"Plafond\nTotalEnergies\n{plafond}", xy=(jour, d.loc[jour, f"{carb}_total"]),
+        ax.annotate(f"Plafond\n{plafond}", xy=(jour, d.loc[jour, f"{carb}_total"]),
                     xytext=(0, -8), textcoords="offset points", fontsize=11.5, color=INK2,
                     ha="center", va="top", linespacing=1.3, bbox=FOND, zorder=1.5)
     for ax in axes:
-        ax.axvline(pd.Timestamp("2026-01-01"), color=AXIS, lw=1)
+        for an in ANNEES[1:]:
+            ax.axvline(pd.Timestamp(f"{an}-01-01"), color=AXIS, lw=1)
         ax.set_xlim(d.index[0], d.index[-1])
     mois = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
     axes[-1].xaxis.set_major_locator(mdates.MonthLocator(bymonth=(1, 4, 7, 10)))
@@ -139,7 +141,7 @@ def fig_evolution(d, conso):
         t.set_ha("left")
     fig.text(0.045, 0.973, "En 2026, les supermarchés suivent le baril, TotalEnergies bute sur son plafond",
              fontsize=19, fontweight="bold")
-    fig.text(0.045, 0.951, "Prix quotidiens et consommation mensuelle en France, 2025 et 2026", fontsize=12.5, color=INK2)
+    fig.text(0.045, 0.951, "Prix quotidiens et consommation mensuelle en France, de 2024 à 2026", fontsize=12.5, color=INK2)
     legende(fig, 0.937, lw=2.5)
     fig.text(0.045, 0.02, SOURCES + SOURCE_CONSO, fontsize=9.5, color=INK2, linespacing=1.5)
     fig.savefig(OUT / "evolution_brent_pompe.png")

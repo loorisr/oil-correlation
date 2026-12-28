@@ -1,9 +1,13 @@
 annee,carburant,reseau,semaines,r,centimes_par_euro_de_baril
+2024,essence,TotalEnergies,53,0.889,1.19
+2024,essence,Supermarchés,53,0.884,1.19
+2024,gazole,TotalEnergies,53,0.832,1.14
+2024,gazole,Supermarchés,53,0.826,1.15
 2025,essence,TotalEnergies,53,0.829,0.39
 2025,essence,Supermarchés,53,0.859,0.45
-2026,essence,TotalEnergies,52,0.777,0.46
-2026,essence,Supermarchés,52,0.855,0.81
 2025,gazole,TotalEnergies,53,0.61,0.43
 2025,gazole,Supermarchés,53,0.669,0.47
+2026,essence,TotalEnergies,52,0.777,0.46
+2026,essence,Supermarchés,52,0.855,0.81
 2026,gazole,TotalEnergies,52,0.839,0.94
 2026,gazole,Supermarchés,52,0.907,1.32

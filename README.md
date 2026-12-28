@@ -1,7 +1,7 @@
 # oil-correlation
 
 Corrélation entre le prix du baril (Brent) et les prix de l'essence (SP95-E10) et du diesel (gazole)
-en France, en 2025 et 2026, en séparant les stations TotalEnergies et celles des supermarchés, et consommation mensuelle d'essence et de diesel.
+en France, de 2024 à 2026, en séparant les stations TotalEnergies et celles des supermarchés, et consommation mensuelle d'essence et de diesel.
 
 ![Corrélation](figures/correlation_brent_pompe.png)
 ![Évolution](figures/evolution_brent_pompe.png)
@@ -22,11 +22,12 @@ python3 plot.py         # écrit figures/*.png et data/correlations.csv
   semaine, calculées sur les jours de cotation du Brent.
 - TotalEnergies : enseignes TotalEnergies, TotalEnergies Access et Total Contact. Supermarchés : Intermarché,
   Carrefour, Système U, E.Leclerc, Auchan, Netto, etc. (liste dans `build_data.py`).
-- L'enseigne est celle connue fin 2026 : une station qui a changé d'enseigne depuis 2025 est classée sous l'actuelle.
+- L'enseigne est celle connue fin 2026 : une station qui a changé d'enseigne depuis 2024 est classée sous l'actuelle.
 - Consommation : livraisons mensuelles de carburants routiers, tous réseaux (pas de détail par enseigne).
   `data/livraisons_mensuelles.csv` est saisi à partir des communiqués mensuels d'Ufip Énergies et Mobilités
   et se complète à la main. Quand le volume par carburant n'est pas publié, il vient du total et de la part du
-  gazole ; pour décembre 2025, la répartition est estimée (voir la colonne `origine`).
+  gazole. Janvier, février et décembre 2024 sont déduits des variations sur un an publiées en 2025 ; pour
+  décembre 2025, la répartition entre carburants est estimée (voir la colonne `origine`).
 
 ## Sources
 
