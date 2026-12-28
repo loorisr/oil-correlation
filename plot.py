@@ -5,7 +5,9 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.lines import Line2D
+from matplotlib.patches import Rectangle
 from matplotlib.ticker import FuncFormatter
 
 ROOT = Path(__file__).parent
@@ -14,6 +16,7 @@ INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 RESEAUX = {"total": ("TotalEnergies", "#257de0"), "supermarche": ("Supermarchés", "#f47230")}
 CONSO = {"gazole": ("Diesel", "#6a4ce2"), "essence": ("Essence", "#00b894")}
 CARBURANTS = {"essence": "Essence (SP95-E10)", "gazole": "Diesel (gazole)"}
+MOIS = ("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
 ANNEES = ("2024", "2025", "2026")
 FOND = dict(facecolor="white", edgecolor="none", pad=1.5)  # masque la grille ; zorder 1.5 garde la note sous les courbes
 SOURCES = (
@@ -133,10 +136,9 @@ def fig_evolution(d, conso):
         for an in ANNEES[1:]:
             ax.axvline(pd.Timestamp(f"{an}-01-01"), color=AXIS, lw=1)
         ax.set_xlim(d.index[0], d.index[-1])
-    mois = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
     axes[-1].xaxis.set_major_locator(mdates.MonthLocator(bymonth=(1, 4, 7, 10)))
     axes[-1].xaxis.set_major_formatter(FuncFormatter(
-        lambda v, _: (lambda t: mois[t.month - 1] + (f"\n{t.year}" if t.month == 1 else ""))(mdates.num2date(v))))
+        lambda v, _: (lambda t: MOIS[t.month - 1] + (f"\n{t.year}" if t.month == 1 else ""))(mdates.num2date(v))))
     for t in axes[-1].get_xticklabels():
         t.set_ha("left")
     fig.text(0.045, 0.973, "En 2026, les supermarchés suivent le baril, TotalEnergies bute sur son plafond",
@@ -147,6 +149,53 @@ def fig_evolution(d, conso):
     fig.savefig(OUT / "evolution_brent_pompe.png")
 
 
+def fig_tableau(t, carb, titre, fichier):
+    """Prix mensuel par enseigne ; la teinte donne l'écart à la moyenne des enseignes du mois."""
+    t = t[t["carburant"] == carb]
+    petroliers = ["TotalEnergies", "Esso", "Avia", "Eni"]
+    supers = ["E.Leclerc", "Intermarché", "Carrefour", "Système U", "Auchan"]
+    prix = t[petroliers + supers]
+    ecart = prix.sub(prix.mean(axis=1), axis=0)
+    teinte = LinearSegmentedColormap.from_list("ecart", ["#6aabf1", "#f7f7f7", "#f19a9a"])
+    borne = 0.12  # €/L ; au-delà, teinte maximale
+
+    fig = plt.figure(figsize=(11, 15))
+    ax = fig.add_axes([0.045, 0.075, 0.915, 0.8])
+    ax.axis("off")
+    x0 = [0, 0.85, 1.95] + [3.0 + k + 0.15 * (k >= len(petroliers)) for k in range(len(prix.columns))]
+    fin = x0[-1] + 1
+    ax.set_xlim(0, fin)
+    ax.set_ylim(len(t) + 1.0, -2.0)
+    for noms, k in (("Pétroliers", 3), ("Supermarchés", 3 + len(petroliers))):
+        ax.text(x0[k], -1.45, noms, fontsize=11.5, color=INK2, va="center")
+    for x, nom in zip(x0[2:], ["Brent\n€/baril", *prix.columns]):
+        ax.text(x + 0.48, -0.55, nom, fontsize=10.5, fontweight="semibold", ha="center", va="center")
+    ligne = 0
+    for k, mois in enumerate(t.index):
+        an, m = mois.split("-")
+        if m == "01":
+            ligne = k + 0.5 * ANNEES.index(an)
+            ax.text(x0[0], ligne + 0.5, an, fontsize=12.5, fontweight="bold", va="center")
+        y = k + 0.5 * ANNEES.index(an)
+        ax.text(x0[1], y + 0.5, MOIS[int(m) - 1], fontsize=11.5, color=INK2, va="center")
+        ax.text(x0[2] + 0.48, y + 0.5, fr(t["brent_eur"].iloc[k], 0), fontsize=11.5, color=INK2, ha="center", va="center")
+        mini = prix.iloc[k].min()
+        for x, nom in zip(x0[3:], prix.columns):
+            v, e = prix[nom].iloc[k], ecart[nom].iloc[k]
+            ax.add_patch(Rectangle((x, y), 0.97, 0.94, lw=0, facecolor=teinte(0.5 + np.clip(e / borne, -1, 1) / 2)))
+            ax.text(x + 0.485, y + 0.49, fr(v, 3), fontsize=11.5, ha="center", va="center",
+                    fontweight="bold" if v == mini else "normal")
+    fig.text(0.045, 0.968, titre, fontsize=19, fontweight="bold")
+    fig.text(0.045, 0.927, "Prix moyen TTC par mois, en € par litre. En gras : l'enseigne la moins chère du mois.\n"
+             "Décembre 2026 : jusqu'au 27.", fontsize=12.5, color=INK2, linespacing=1.45)
+    for k, (c, nom) in enumerate((("#6aabf1", "moins cher que la moyenne des enseignes"), ("#f19a9a", "plus cher"))):
+        x = 0.045 + 0.36 * k
+        fig.patches.append(Rectangle((x, 0.9), 0.022, 0.011, facecolor=c, transform=fig.transFigure))
+        fig.text(x + 0.03, 0.9055, nom, fontsize=12, va="center")
+    fig.text(0.045, 0.022, SOURCES, fontsize=9.5, color=INK2, linespacing=1.5)
+    fig.savefig(OUT / fichier)
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     d = pd.read_csv(ROOT / "data" / "prix_quotidiens.csv", index_col=0, parse_dates=True)
@@ -155,3 +204,6 @@ if __name__ == "__main__":
     print(t.to_string(index=False))
     conso = pd.read_csv(ROOT / "data" / "livraisons_mensuelles.csv", index_col="mois", parse_dates=True)
     fig_evolution(d, conso)
+    t = pd.read_csv(ROOT / "data" / "prix_mensuels_enseignes.csv", index_col="mois")
+    fig_tableau(t, "essence", "Essence (SP95-E10) : prix par mois et par enseigne", "tableau_essence.png")
+    fig_tableau(t, "gazole", "Diesel (gazole) : prix par mois et par enseigne", "tableau_diesel.png")

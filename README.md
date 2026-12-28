@@ -6,6 +6,11 @@ en France, de 2024 à 2026, en séparant les stations TotalEnergies et celles de
 ![Corrélation](figures/correlation_brent_pompe.png)
 ![Évolution](figures/evolution_brent_pompe.png)
 
+Prix par mois et par enseigne (`data/prix_mensuels_enseignes.csv`) :
+
+![Essence](figures/tableau_essence.png)
+![Diesel](figures/tableau_diesel.png)
+
 ## Relancer
 
 ```
@@ -22,6 +27,9 @@ python3 plot.py         # écrit figures/*.png et data/correlations.csv
   semaine, calculées sur les jours de cotation du Brent.
 - TotalEnergies : enseignes TotalEnergies, TotalEnergies Access et Total Contact. Supermarchés : Intermarché,
   Carrefour, Système U, E.Leclerc, Auchan, Netto, etc. (liste dans `build_data.py`).
+- Tableau par enseigne : enseignes d'au moins 100 stations de gazole hors autoroutes, toutes formules regroupées
+  (Carrefour Market, Esso Express...). Le mois est la moyenne des prix moyens quotidiens. Les colonnes `n_` du CSV
+  donnent le nombre moyen de stations.
 - L'enseigne est celle connue fin 2026 : une station qui a changé d'enseigne depuis 2024 est classée sous l'actuelle.
 - Consommation : livraisons mensuelles de carburants routiers, tous réseaux (pas de détail par enseigne).
   `data/livraisons_mensuelles.csv` est saisi à partir des communiqués mensuels d'Ufip Énergies et Mobilités

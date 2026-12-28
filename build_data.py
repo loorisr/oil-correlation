@@ -1,6 +1,6 @@
 """Prix quotidiens moyens à la pompe par réseau (TotalEnergies / supermarchés) + Brent.
 
-Produit data/prix_quotidiens.csv. Les fichiers bruts sont mis en cache dans data/raw/.
+Produit data/prix_quotidiens.csv et data/prix_mensuels_enseignes.csv. Les fichiers bruts sont mis en cache dans data/raw/.
 """
 import sys
 import urllib.request
@@ -31,6 +31,20 @@ SUPERMARCHES = (
     "Cora", "Colruyt", "Costco", "bi1", "G20", "Spar", "Maximarché", "Lidl", "Aldi", "Leader Price",
 )
 
+# Enseignes du tableau mensuel : celles qui ont au moins 100 stations de gazole hors autoroutes.
+# Toutes les formules d'une marque sont regroupées (Carrefour Market, Esso Express...).
+ENSEIGNES = {
+    "TotalEnergies": tuple(TOTAL),
+    "Esso": ("Esso",),
+    "Avia": ("Avia", "AVIA"),
+    "Eni": ("Eni",),
+    "E.Leclerc": ("E.Leclerc", "Leclerc"),
+    "Intermarché": ("Intermarché",),
+    "Carrefour": ("Carrefour",),
+    "Système U": ("Système U", "Super U", "Hyper U", "U Express"),
+    "Auchan": ("Auchan",),
+}
+
 # Un prix déclaré reste valable tant qu'il n'est pas modifié ; au-delà de ce délai
 # sans nouvelle déclaration, la station sort de la moyenne.
 MAX_AGE_DAYS = 30
@@ -46,15 +60,21 @@ def download(name):
         tmp.rename(path)
 
 
+def est_marque(nom, marques):
+    if not isinstance(nom, str):
+        return False
+    nom = nom.removeprefix("Station service ")
+    return any(nom == m or nom.startswith(m + " ") for m in marques)
+
+
 def reseau(nom):
     if nom in TOTAL:
         return "total"
-    if not isinstance(nom, str):
-        return None
-    nom = nom.removeprefix("Station service ")
-    if any(nom == s or nom.startswith(s + " ") for s in SUPERMARCHES):
-        return "supermarche"
-    return None
+    return "supermarche" if est_marque(nom, SUPERMARCHES) else None
+
+
+def enseigne(nom):
+    return next((e for e, marques in ENSEIGNES.items() if est_marque(nom, marques)), None)
 
 
 def parse(year):
@@ -78,6 +98,36 @@ def parse(year):
     return d.sort_values("maj").groupby(["carburant", "id", "date"], as_index=False)["prix"].last()
 
 
+def moyennes(px, colonne, days):
+    """Prix moyen et nombre de stations par jour, pour chaque (groupe, carburant)."""
+    prix, stations = {}, {}
+    for cle, g in px.dropna(subset=[colonne]).groupby([colonne, "carburant"]):
+        m = g.pivot_table(index="date", columns="id", values="prix", aggfunc="last").reindex(days)
+        # Saisies aberrantes : écart de plus de 30 % à la médiane du jour du groupe.
+        med = m.ffill(limit=MAX_AGE_DAYS).median(axis=1)
+        ratio = m.div(med, axis=0)
+        m = m.where((ratio > 0.7) & (ratio < 1.3)).ffill(limit=MAX_AGE_DAYS)
+        prix[cle], stations[cle] = m.mean(axis=1), m.notna().sum(axis=1)
+    return prix, stations
+
+
+def tableau_mensuel(px, days, start, brent_eur):
+    """Une ligne par mois et carburant : Brent, prix moyen et nombre de stations par enseigne."""
+    prix, stations = moyennes(px, "enseigne", days)
+    blocs = []
+    for carb in FUELS.values():
+        t = pd.DataFrame({e: prix[e, carb] for e in ENSEIGNES}).loc[start:].resample("MS").mean().round(3)
+        n = pd.DataFrame({f"n_{e}": stations[e, carb] for e in ENSEIGNES}).loc[start:].resample("MS").mean()
+        t.insert(0, "brent_eur", brent_eur.resample("MS").mean().round(1))
+        t = t.join(n.round().astype(int))
+        t.insert(0, "carburant", carb)
+        blocs.append(t)
+    t = pd.concat(blocs)
+    t.index = t.index.strftime("%Y-%m")
+    t.index.name = "mois"
+    t.to_csv(ROOT / "data" / "prix_mensuels_enseignes.csv")
+
+
 def main():
     RAW.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor() as ex:
@@ -87,21 +137,17 @@ def main():
 
     ref = pd.read_csv(RAW / "enseignes.csv")
     ref["reseau"] = ref["nom_normalise"].map(reseau)
-    px = px.merge(ref[["id_station_officiel", "reseau"]], left_on="id", right_on="id_station_officiel")
-    px = px.dropna(subset=["reseau"])
+    ref["enseigne"] = ref["nom_normalise"].map(enseigne)
+    px = px.merge(ref[["id_station_officiel", "reseau", "enseigne"]], left_on="id", right_on="id_station_officiel")
 
     start = pd.Timestamp(f"{YEARS[0]}-01-01")
     px = px[px["date"] >= start - pd.Timedelta(days=MAX_AGE_DAYS)]
     days = pd.date_range(px["date"].min(), px["date"].max())
     out = {}
-    for (res, carb), g in px.groupby(["reseau", "carburant"]):
-        m = g.pivot_table(index="date", columns="id", values="prix", aggfunc="last").reindex(days)
-        # Saisies aberrantes : écart de plus de 30 % à la médiane du jour du réseau.
-        med = m.ffill(limit=MAX_AGE_DAYS).median(axis=1)
-        ratio = m.div(med, axis=0)
-        m = m.where((ratio > 0.7) & (ratio < 1.3)).ffill(limit=MAX_AGE_DAYS)
-        out[f"{carb}_{res}"] = m.mean(axis=1).round(4)
-        out[f"n_{carb}_{res}"] = m.notna().sum(axis=1)
+    prix, stations = moyennes(px, "reseau", days)
+    for res, carb in prix:
+        out[f"{carb}_{res}"] = prix[res, carb].round(4)
+        out[f"n_{carb}_{res}"] = stations[res, carb]
     df = pd.DataFrame(out).loc[start:]
 
     brent = pd.read_csv(RAW / "brent.csv", index_col=0, parse_dates=True).iloc[:, 0]
@@ -113,6 +159,7 @@ def main():
 
     df.index.name = "date"
     df.to_csv(ROOT / "data" / "prix_quotidiens.csv")
+    tableau_mensuel(px, days, start, df["brent_eur"])
     print(df.iloc[::90].T.to_string(), file=sys.stderr)
 
 
