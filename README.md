@@ -1,7 +1,7 @@
 # oil-correlation
 
 Corrélation entre le prix du baril (Brent) et les prix de l'essence (SP95-E10) et du diesel (gazole)
-en France, en 2025 et 2026, en séparant les stations TotalEnergies et celles des supermarchés.
+en France, en 2025 et 2026, en séparant les stations TotalEnergies et celles des supermarchés, et consommation mensuelle d'essence et de diesel.
 
 ![Corrélation](figures/correlation_brent_pompe.png)
 ![Évolution](figures/evolution_brent_pompe.png)
@@ -23,6 +23,10 @@ python3 plot.py         # écrit figures/*.png et data/correlations.csv
 - TotalEnergies : enseignes TotalEnergies, TotalEnergies Access et Total Contact. Supermarchés : Intermarché,
   Carrefour, Système U, E.Leclerc, Auchan, Netto, etc. (liste dans `build_data.py`).
 - L'enseigne est celle connue fin 2026 : une station qui a changé d'enseigne depuis 2025 est classée sous l'actuelle.
+- Consommation : livraisons mensuelles de carburants routiers, tous réseaux (pas de détail par enseigne).
+  `data/livraisons_mensuelles.csv` est saisi à partir des communiqués mensuels d'Ufip Énergies et Mobilités
+  et se complète à la main. Quand le volume par carburant n'est pas publié, il vient du total et de la part du
+  gazole ; pour décembre 2025, la répartition est estimée (voir la colonne `origine`).
 
 ## Sources
 
@@ -31,3 +35,4 @@ python3 plot.py         # écrit figures/*.png et data/correlations.csv
 - Noms et enseignes des stations : Chiffrex (chiffrex.fr), d'après OpenStreetMap – © les contributeurs
   d'OpenStreetMap, ODbL ([jeu de données](https://www.data.gouv.fr/datasets/6a0f63071a36d728807f9026),
   [licence](https://opendatacommons.org/licenses/odbl/1-0/))
+- Consommation : CPDP, publié par [Ufip Énergies et Mobilités](https://www.energiesetmobilites.fr/presse/communiques)
